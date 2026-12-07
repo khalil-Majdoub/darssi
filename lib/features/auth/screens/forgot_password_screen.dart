@@ -17,7 +17,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   bool _isLoading = false;
   bool _isSuccess = false;
 
-  Future<void> _resetPassword() async {
+   Future<void> _resetPassword() async {
     if (_emailController.text.isEmpty || !_emailController.text.contains('@')) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter a valid email'), backgroundColor: AppColors.error),
@@ -27,10 +27,9 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
     setState(() => _isLoading = true);
     try {
+      // FIX: Correctly retrieve the client from the provider
       final client = ref.read(supabaseClientProvider);
-      
-      // Get the current origin for the redirect URL
-      final redirectTo = Uri.base.origin + '/#/reset-password';
+      final redirectTo = '${Uri.base.origin}/#/reset-password';
       
       await client.auth.resetPasswordForEmail(
         _emailController.text.trim(),

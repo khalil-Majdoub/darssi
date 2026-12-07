@@ -16,11 +16,54 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  bool _isLoading = false;
+  bool _isLoading = true; // Start with loading
+  bool _isReady = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   String? _errorMessage;
   bool _isSuccess = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkRecoverySession();
+  }
+
+  Future<void> _checkRecoverySession() async {
+    debugPrint('[RESET_PASSWORD] Checking recovery session...');
+    
+    try {
+      final client = ref.read(supabaseClientProvider);
+      
+      // Check if we have a recovery session
+      final session = client.auth.currentSession;
+      final user = client.auth.currentUser;
+      
+      debugPrint('[RESET_PASSWORD] Session exists: ${session != null}, User exists: ${user != null}');
+      
+      if (session != null && user != null) {
+        debugPrint('[RESET_PASSWORD] Recovery session is valid, showing form');
+        setState(() {
+          _isLoading = false;
+          _isReady = true;
+        });
+      } else {
+        debugPrint('[RESET_PASSWORD] No recovery session, showing error');
+        setState(() {
+          _isLoading = false;
+          _isReady = false;
+          _errorMessage = 'Invalid or expired recovery link. Please request a new password reset.';
+        });
+      }
+    } catch (e) {
+      debugPrint('[RESET_PASSWORD] Error checking session: $e');
+      setState(() {
+        _isLoading = false;
+        _isReady = false;
+        _errorMessage = 'Failed to validate recovery link. Please try again.';
+      });
+    }
+  }
 
   Future<void> _updatePassword() async {
     if (!_formKey.currentState!.validate()) return;
@@ -30,12 +73,16 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       _errorMessage = null;
     });
 
+    debugPrint('[RESET_PASSWORD] Starting password update...');
+
     try {
       final client = ref.read(supabaseClientProvider);
       
       await client.auth.updateUser(
         UserAttributes(password: _passwordController.text),
       );
+
+      debugPrint('[RESET_PASSWORD] Password updated successfully');
 
       if (!mounted) return;
 
@@ -48,6 +95,8 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       await Future.delayed(const Duration(seconds: 2));
       await client.auth.signOut();
       
+      debugPrint('[RESET_PASSWORD] Signed out, redirecting to login');
+      
       if (mounted) {
         context.go('/login');
         ScaffoldMessenger.of(context).showSnackBar(
@@ -58,12 +107,14 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
         );
       }
     } on AuthException catch (e) {
+      debugPrint('[RESET_PASSWORD] Auth error: ${e.message}');
       if (!mounted) return;
       setState(() {
         _isLoading = false;
         _errorMessage = _getFriendlyErrorMessage(e.message);
       });
     } catch (e) {
+      debugPrint('[RESET_PASSWORD] Unexpected error: $e');
       if (!mounted) return;
       setState(() {
         _isLoading = false;
@@ -92,10 +143,39 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return Scaffold(
+        backgroundColor: AppColors.lightBg,
+        body: SafeArea(
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const CircularProgressIndicator(color: AppColors.turquoise),
+                const SizedBox(height: 24),
+                const Text(
+                  'Validating recovery link...',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: AppColors.navy),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     if (_isSuccess) {
       return _buildSuccessScreen();
     }
 
+    if (!_isReady) {
+      return _buildErrorScreen();
+    }
+
+    return _buildFormScreen();
+  }
+
+  Widget _buildFormScreen() {
     return Scaffold(
       backgroundColor: AppColors.lightBg,
       appBar: AppBar(
@@ -244,6 +324,47 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                   'Redirecting to login...',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorScreen() {
+    return Scaffold(
+      backgroundColor: AppColors.lightBg,
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, size: 72, color: AppColors.error),
+                const SizedBox(height: 24),
+                const Text(
+                  'Invalid Recovery Link',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.navy),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _errorMessage ?? 'This link is invalid or has expired.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 32),
+                ElevatedButton(
+                  onPressed: () => context.go('/forgot-password'),
+                  child: const Text('Request New Reset Link'),
+                ),
+                const SizedBox(height: 16),
+                TextButton(
+                  onPressed: () => context.go('/login'),
+                  child: const Text('Back to Login', style: TextStyle(color: AppColors.textSecondary)),
                 ),
               ],
             ),

@@ -24,37 +24,63 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   }
 
   Future<void> _verifyEmail() async {
+    debugPrint('[VERIFY_EMAIL] Starting verification...');
+    
     try {
       final client = ref.read(supabaseClientProvider);
       
-      // Process the verification token from URL
-      await client.auth.getSessionFromUrl(Uri.base);
-
-      if (!mounted) return;
-
-      // Check if email is actually confirmed
+      // Check if we already have a valid session with confirmed email
       final user = client.auth.currentUser;
+      
       if (user?.emailConfirmedAt != null) {
+        debugPrint('[VERIFY_EMAIL] Email already confirmed');
         setState(() {
           _isVerifying = false;
           _isSuccess = true;
         });
-
-        // Navigate to dashboard after verification
         await Future.delayed(const Duration(seconds: 2));
-        if (mounted) {
-          context.go('/dashboard');
+        if (mounted) context.go('/dashboard');
+        return;
+      }
+
+      // Check if we have callback parameters in URL
+      final uri = Uri.base;
+      final hasCode = uri.queryParameters.containsKey('code');
+      
+      if (hasCode) {
+        debugPrint('[VERIFY_EMAIL] Processing callback URL...');
+        // The callback was already processed in main.dart
+        // Just check if email is now confirmed
+        await Future.delayed(const Duration(milliseconds: 500));
+        
+        final updatedUser = client.auth.currentUser;
+        if (updatedUser?.emailConfirmedAt != null) {
+          debugPrint('[VERIFY_EMAIL] Email confirmed after callback');
+          setState(() {
+            _isVerifying = false;
+            _isSuccess = true;
+          });
+          await Future.delayed(const Duration(seconds: 2));
+          if (mounted) context.go('/dashboard');
+        } else {
+          throw Exception('Email verification failed');
         }
       } else {
-        throw Exception('Email verification failed. Please try again.');
+        debugPrint('[VERIFY_EMAIL] No callback URL, showing instructions');
+        setState(() {
+          _isVerifying = false;
+          _errorMessage = 'Please check your email and click the verification link.';
+        });
       }
     } on AuthException catch (e) {
+      debugPrint('[VERIFY_EMAIL] Auth error: ${e.message}');
       if (!mounted) return;
       setState(() {
         _isVerifying = false;
         _errorMessage = _getFriendlyErrorMessage(e.message);
       });
     } catch (e) {
+      debugPrint('[VERIFY_EMAIL] Error: $e');
       if (!mounted) return;
       setState(() {
         _isVerifying = false;
@@ -84,7 +110,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
       return _buildSuccessScreen();
     }
 
-    return _buildErrorScreen();
+    return _buildInstructionsScreen();
   }
 
   Widget _buildLoadingScreen() {
@@ -139,7 +165,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     );
   }
 
-  Widget _buildErrorScreen() {
+  Widget _buildInstructionsScreen() {
     return Scaffold(
       backgroundColor: AppColors.lightBg,
       body: SafeArea(
@@ -149,16 +175,16 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.error_outline, size: 72, color: AppColors.error),
+                const Icon(Icons.mark_email_unread, size: 72, color: AppColors.turquoise),
                 const SizedBox(height: 24),
                 const Text(
-                  'Verification Failed',
+                  'Verify Your Email',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.navy),
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  _errorMessage ?? 'An error occurred',
+                  _errorMessage ?? 'Please check your email and click the verification link to continue.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: AppColors.textSecondary),
                 ),

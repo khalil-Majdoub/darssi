@@ -29,6 +29,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   Color _resendMessageColor = AppColors.textSecondary;
 
   Future<void> _signup() async {
+    // CRITICAL: Prevent duplicate submissions
     if (_isLoading) return;
     if (!_formKey.currentState!.validate()) return;
 
@@ -36,9 +37,12 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
 
     try {
       final client = ref.read(supabaseClientProvider);
+      final redirectTo = '${Uri.base.origin}/#/verify-email';
+      
       final response = await client.auth.signUp(
         email: _emailController.text.trim(),
         password: _passwordController.text,
+        emailRedirectTo: redirectTo,
         data: {
           'full_name': _nameController.text.trim(),
           'section': _sectionController.text.trim(),
@@ -59,16 +63,39 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         _showError('Signup succeeded but no session was created. Please try again.');
       }
     } on AuthException catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      
+      // CRITICAL FIX: Handle 429 rate limit specifically
+      if (e.statusCode == 429 || 
+          e.message.toLowerCase().contains('rate limit') ||
+          e.message.toLowerCase().contains('too many requests')) {
+        _showRateLimitError();
+      } else {
         _showError(_friendlyAuthError(e.message));
       }
     } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        _showError('An unexpected error occurred. Please try again.');
-      }
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      _showError('An unexpected error occurred. Please try again.');
     }
+  }
+
+  // NEW: Display rate limit error with clear explanation
+  void _showRateLimitError() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text(
+          'Email sending limit reached. Please wait a few minutes and try again.',
+          style: TextStyle(fontSize: 14),
+        ),
+        backgroundColor: AppColors.error,
+        duration: const Duration(seconds: 5),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
   }
 
   Future<void> _resendVerification() async {
@@ -95,9 +122,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       if (!mounted) return;
       setState(() {
         _isResending = false;
-        if (e.message.toLowerCase().contains('rate limit') ||
+        // Handle rate limit on resend as well
+        if (e.statusCode == 429 || 
+            e.message.toLowerCase().contains('rate limit') ||
             e.message.toLowerCase().contains('too many')) {
-          _resendMessage = 'Too many requests. Please wait a few minutes before trying again.';
+          _resendMessage = 'Email sending limit reached. Please wait a few minutes before trying again.';
         } else {
           _resendMessage = _friendlyAuthError(e.message);
         }
@@ -129,7 +158,13 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.error,
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
     );
   }
 
@@ -156,7 +191,6 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: AppColors.navy),
-          // FIXED: Use GoRouter instead of pop()
           onPressed: () => context.go('/welcome'),
         ),
       ),
@@ -258,12 +292,16 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       : const Text('Create Account', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 ),
                 const SizedBox(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                
+                // CRITICAL FIX: Use Wrap instead of Row to prevent overflow
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  runSpacing: 4,
                   children: [
                     Text('Already have an account? ', style: TextStyle(color: AppColors.textSecondary)),
                     GestureDetector(
-                      // FIXED: Use GoRouter instead of pop()
                       onTap: () => context.go('/login'),
                       child: const Text('Log In', style: TextStyle(color: AppColors.turquoise, fontWeight: FontWeight.bold)),
                     ),

@@ -13,10 +13,8 @@ import 'package:darssi/features/auth/screens/verify_email_screen.dart';
 import 'package:darssi/features/dashboard/screens/dashboard_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
+  // Watch the auth state to trigger rebuilds when it changes
   final authState = ref.watch(authStateProvider);
-  final session = authState.value?.session;
-  final user = session?.user;
-  final isEmailConfirmed = user?.emailConfirmedAt != null;
 
   final authStream = Supabase.instance.client.auth.onAuthStateChange.map((event) => event.session);
 
@@ -33,67 +31,62 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/verify-email', builder: (context, state) => const VerifyEmailScreen()),
       GoRoute(path: '/dashboard', builder: (context, state) => const DashboardScreen()),
     ],
+    // The 'state' parameter is correctly provided HERE by GoRouter
     redirect: (context, state) {
-      final isLoading = authState is AsyncLoading;
-      final currentPath = state.matchedLocation;
+      final currentState = authState;
 
-      // 1. Stay on splash while loading
+      // 1. Handle errors immediately to prevent infinite loading
+      if (currentState is AsyncError) {
+        debugPrint('[ROUTER] Redirecting due to AuthError: ${currentState.error}');
+        return state.matchedLocation == '/login' ? null : '/login?error=auth_failed';
+      }
+
+      final isLoading = currentState is AsyncLoading;
+      final session = currentState.value?.session;
+      final user = session?.user;
+      final isEmailConfirmed = user?.emailConfirmedAt != null;
+      final authEvent = currentState.value?.event;
+
+      debugPrint('[ROUTER] Path: ${state.matchedLocation}, Loading: $isLoading, Session: ${session != null}, Confirmed: $isEmailConfirmed');
+
+      // 2. Handle password recovery event
+      if (authEvent == AuthChangeEvent.passwordRecovery && state.matchedLocation != '/reset-password') {
+        return '/reset-password';
+      }
+
+      // 3. Stay on splash while legitimately loading
       if (isLoading) {
-        return currentPath == '/splash' ? null : '/splash';
-      }
-
-      // 2. Handle password recovery callback
-      if (authState.value?.event == AuthChangeEvent.passwordRecovery) {
-        return currentPath == '/reset-password' ? null : '/reset-password';
-      }
-
-      // 3. Handle email verification callback
-      if (authState.value?.event == AuthChangeEvent.signedIn && 
-          currentPath.contains('type=signup')) {
-        return currentPath == '/verify-email' ? null : '/verify-email';
+        return state.matchedLocation == '/splash' ? null : '/splash';
       }
 
       final isLoggedIn = session != null;
-      final isAuthRoute = currentPath == '/login' ||
-          currentPath == '/signup' ||
-          currentPath == '/welcome' ||
-          currentPath == '/forgot-password' ||
-          currentPath == '/reset-password' ||
-          currentPath == '/verify-email';
+      final isAuthRoute = state.matchedLocation == '/login' || 
+                          state.matchedLocation == '/signup' || 
+                          state.matchedLocation == '/welcome' || 
+                          state.matchedLocation == '/forgot-password';
 
-      // 4. If loading is done and we are still on splash, route to the correct starting point
-      if (currentPath == '/splash') {
-        if (isLoggedIn && isEmailConfirmed) {
-          return '/dashboard';
-        } else if (isLoggedIn && !isEmailConfirmed) {
-          return '/verify-email';
-        } else {
-          return '/welcome';
-        }
-      }
-
-      // 5. Don't redirect away from password reset or verification screens
-      if (currentPath == '/reset-password' || currentPath == '/verify-email') {
+      // 4. Protect reset/verify screens from being redirected away
+      if (state.matchedLocation == '/reset-password' || state.matchedLocation == '/verify-email') {
         return null;
       }
 
-      // 6. If not logged in and trying to access a protected route, go to welcome
-      if (!isLoggedIn && !isAuthRoute) {
+      // 5. Resolve splash screen
+      if (state.matchedLocation == '/splash') {
+        if (isLoggedIn && isEmailConfirmed) return '/dashboard';
+        if (isLoggedIn && !isEmailConfirmed) return '/verify-email';
         return '/welcome';
       }
 
-      // 7. If logged in but email not confirmed, redirect to verify
-      if (isLoggedIn && !isEmailConfirmed && currentPath == '/dashboard') {
-        return '/verify-email';
+      // 6. Protect dashboard
+      if (!isLoggedIn && state.matchedLocation == '/dashboard') {
+        return '/welcome';
       }
 
-      // 8. If logged in and verified, redirect to dashboard from auth routes
-      if (isLoggedIn && isEmailConfirmed && isAuthRoute && 
-          currentPath != '/forgot-password' && currentPath != '/reset-password') {
+      // 7. Redirect verified users away from auth screens
+      if (isLoggedIn && isEmailConfirmed && isAuthRoute) {
         return '/dashboard';
       }
 
-      // 9. No redirect needed
       return null;
     },
   );

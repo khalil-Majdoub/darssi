@@ -33,12 +33,13 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          authStateProvider.overrideWith((ref) => Stream.value(null)),
+          // FIX: Provide a valid AuthState stream representing a signed-out user
+          authStateProvider.overrideWith((ref) => Stream.value(const AuthState(AuthChangeEvent.signedOut, null))),
         ],
         child: const DarssiApp(),
       ),
     );
-
+    
     await tester.pumpAndSettle();
 
     expect(find.byType(SplashScreen), findsNothing);
