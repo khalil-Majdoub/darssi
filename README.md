@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # darsy
 
 A new Flutter project.
@@ -15,3 +16,6 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+=======
+# darssi
+>>>>>>> 9628cf318301a9b6f8daf4e8122c8b979d38f0bd
