@@ -76,29 +76,6 @@ class AppTheme {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           elevation: 0,
-        ).copyWith(
-          // FIX: Explicitly set colors for all button states
-          backgroundColor: WidgetStateProperty.resolveWith<Color?>((Set<WidgetState> states) {
-            if (states.contains(WidgetState.disabled)) {
-              return AppColors.navy.withOpacity(0.5); // Disabled state
-            }
-            if (states.contains(WidgetState.pressed)) {
-              return AppColors.navy; // Pressed state - keep navy
-            }
-            if (states.contains(WidgetState.hovered)) {
-              return AppColors.navy; // Hovered state - keep navy
-            }
-            if (states.contains(WidgetState.focused)) {
-              return AppColors.navy; // Focused state - keep navy
-            }
-            return AppColors.navy; // Default state
-          }),
-          foregroundColor: WidgetStateProperty.resolveWith<Color?>((Set<WidgetState> states) {
-            if (states.contains(WidgetState.disabled)) {
-              return AppColors.white.withOpacity(0.7);
-            }
-            return AppColors.white;
-          }),
         ),
       ),
     );
@@ -177,28 +154,6 @@ class AppTheme {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           elevation: 0,
-        ).copyWith(
-          backgroundColor: WidgetStateProperty.resolveWith<Color?>((Set<WidgetState> states) {
-            if (states.contains(WidgetState.disabled)) {
-              return AppColors.turquoise.withOpacity(0.5);
-            }
-            if (states.contains(WidgetState.pressed)) {
-              return AppColors.turquoise;
-            }
-            if (states.contains(WidgetState.hovered)) {
-              return AppColors.turquoise;
-            }
-            if (states.contains(WidgetState.focused)) {
-              return AppColors.turquoise;
-            }
-            return AppColors.turquoise;
-          }),
-          foregroundColor: WidgetStateProperty.resolveWith<Color?>((Set<WidgetState> states) {
-            if (states.contains(WidgetState.disabled)) {
-              return AppColors.navy.withOpacity(0.7);
-            }
-            return AppColors.navy;
-          }),
         ),
       ),
     );

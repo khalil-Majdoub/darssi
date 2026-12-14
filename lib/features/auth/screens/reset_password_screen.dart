@@ -16,7 +16,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  bool _isLoading = true; // Start with loading
+  bool _isLoading = true;
   bool _isReady = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
@@ -34,8 +34,6 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
     
     try {
       final client = ref.read(supabaseClientProvider);
-      
-      // Check if we have a recovery session
       final session = client.auth.currentSession;
       final user = client.auth.currentUser;
       
@@ -48,11 +46,11 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
           _isReady = true;
         });
       } else {
-        debugPrint('[RESET_PASSWORD] No recovery session, showing error');
+        debugPrint('[RESET_PASSWORD] No recovery session found.');
         setState(() {
           _isLoading = false;
           _isReady = false;
-          _errorMessage = 'Invalid or expired recovery link. Please request a new password reset.';
+          _errorMessage = 'Invalid or expired recovery link. This usually happens if the link was opened in a different browser, an incognito window, or a different device than the one used to request it. Please request a new password reset.';
         });
       }
     } catch (e) {
@@ -60,7 +58,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       setState(() {
         _isLoading = false;
         _isReady = false;
-        _errorMessage = 'Failed to validate recovery link. Please try again.';
+        _errorMessage = 'Failed to validate recovery link. Please try requesting a new one.';
       });
     }
   }
@@ -77,11 +75,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
 
     try {
       final client = ref.read(supabaseClientProvider);
-      
-      await client.auth.updateUser(
-        UserAttributes(password: _passwordController.text),
-      );
-
+      await client.auth.updateUser(UserAttributes(password: _passwordController.text));
       debugPrint('[RESET_PASSWORD] Password updated successfully');
 
       if (!mounted) return;
@@ -91,12 +85,10 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
         _isSuccess = true;
       });
 
-      // Sign out after successful password update
       await Future.delayed(const Duration(seconds: 2));
       await client.auth.signOut();
       
       debugPrint('[RESET_PASSWORD] Signed out, redirecting to login');
-      
       if (mounted) {
         context.go('/login');
         ScaffoldMessenger.of(context).showSnackBar(
@@ -164,14 +156,8 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       );
     }
 
-    if (_isSuccess) {
-      return _buildSuccessScreen();
-    }
-
-    if (!_isReady) {
-      return _buildErrorScreen();
-    }
-
+    if (_isSuccess) return _buildSuccessScreen();
+    if (!_isReady) return _buildErrorScreen();
     return _buildFormScreen();
   }
 
@@ -196,42 +182,23 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 24),
-                const Center(
-                  child: Icon(Icons.lock_reset, size: 72, color: AppColors.turquoise),
-                ),
+                const Center(child: Icon(Icons.lock_reset, size: 72, color: AppColors.turquoise)),
                 const SizedBox(height: 32),
-                const Text(
-                  'Create new password',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: AppColors.navy),
-                ),
+                const Text('Create new password', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: AppColors.navy)),
                 const SizedBox(height: 8),
-                Text(
-                  'Enter your new password below',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
-                ),
+                Text('Enter your new password below', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
                 const SizedBox(height: 32),
 
                 if (_errorMessage != null)
                   Container(
                     padding: const EdgeInsets.all(12),
                     margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: AppColors.error.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.error),
-                    ),
+                    decoration: BoxDecoration(color: AppColors.error.withOpacity(0.1), borderRadius: BorderRadius.circular(8), border: Border.all(color: AppColors.error)),
                     child: Row(
                       children: [
                         const Icon(Icons.error_outline, color: AppColors.error, size: 20),
                         const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _errorMessage!,
-                            style: const TextStyle(color: AppColors.error, fontSize: 14),
-                          ),
-                        ),
+                        Expanded(child: Text(_errorMessage!, style: const TextStyle(color: AppColors.error, fontSize: 14))),
                       ],
                     ),
                   ),
@@ -247,10 +214,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                     fillColor: AppColors.white,
                     prefixIcon: const Icon(Icons.lock_outlined, color: AppColors.textMuted),
                     suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                        color: AppColors.textMuted,
-                      ),
+                      icon: Icon(_obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: AppColors.textMuted),
                       onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                     ),
                   ),
@@ -273,10 +237,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                     fillColor: AppColors.white,
                     prefixIcon: const Icon(Icons.lock_outlined, color: AppColors.textMuted),
                     suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscureConfirmPassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                        color: AppColors.textMuted,
-                      ),
+                      icon: Icon(_obscureConfirmPassword ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: AppColors.textMuted),
                       onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
                     ),
                   ),
@@ -307,26 +268,15 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       backgroundColor: AppColors.lightBg,
       body: SafeArea(
         child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.check_circle, size: 72, color: AppColors.success),
-                const SizedBox(height: 24),
-                const Text(
-                  'Password Updated!',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.navy),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Redirecting to login...',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
-                ),
-              ],
-            ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.check_circle, size: 72, color: AppColors.success),
+              const SizedBox(height: 24),
+              const Text('Password Updated!', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.navy)),
+              const SizedBox(height: 12),
+              Text('Redirecting to login...', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
+            ],
           ),
         ),
       ),
@@ -345,17 +295,9 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
               children: [
                 const Icon(Icons.error_outline, size: 72, color: AppColors.error),
                 const SizedBox(height: 24),
-                const Text(
-                  'Invalid Recovery Link',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.navy),
-                ),
+                const Text('Invalid Recovery Link', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.navy)),
                 const SizedBox(height: 12),
-                Text(
-                  _errorMessage ?? 'This link is invalid or has expired.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.textSecondary),
-                ),
+                Text(_errorMessage ?? 'This link is invalid or has expired.', textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary)),
                 const SizedBox(height: 32),
                 ElevatedButton(
                   onPressed: () => context.go('/forgot-password'),

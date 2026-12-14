@@ -29,7 +29,6 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   Color _resendMessageColor = AppColors.textSecondary;
 
   Future<void> _signup() async {
-    // CRITICAL: Prevent duplicate submissions
     if (_isLoading) return;
     if (!_formKey.currentState!.validate()) return;
 
@@ -60,46 +59,27 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         context.go('/dashboard');
       } else {
         setState(() => _isLoading = false);
-        _showError('Signup succeeded but no session was created. Please try again.');
+        _showError('Signup succeeded but no session was created.');
       }
     } on AuthException catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       
-      // CRITICAL FIX: Handle 429 rate limit specifically
-      if (e.statusCode == 429 || 
-          e.message.toLowerCase().contains('rate limit') ||
-          e.message.toLowerCase().contains('too many requests')) {
-        _showRateLimitError();
+      if (e.statusCode == 429 || e.message.toLowerCase().contains('rate limit')) {
+        _showError('Email sending limit reached. Please wait a few minutes.');
       } else {
         _showError(_friendlyAuthError(e.message));
       }
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      _showError('An unexpected error occurred. Please try again.');
+      _showError('An unexpected error occurred.');
     }
-  }
-
-  // NEW: Display rate limit error with clear explanation
-  void _showRateLimitError() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text(
-          'Email sending limit reached. Please wait a few minutes and try again.',
-          style: TextStyle(fontSize: 14),
-        ),
-        backgroundColor: AppColors.error,
-        duration: const Duration(seconds: 5),
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
   }
 
   Future<void> _resendVerification() async {
     if (_isResending) return;
+    
     setState(() {
       _isResending = true;
       _resendMessage = null;
@@ -115,18 +95,15 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       if (!mounted) return;
       setState(() {
         _isResending = false;
-        _resendMessage = 'Verification email sent! Check your inbox (and spam folder).';
+        _resendMessage = 'Verification email sent! Check your inbox.';
         _resendMessageColor = AppColors.success;
       });
     } on AuthException catch (e) {
       if (!mounted) return;
       setState(() {
         _isResending = false;
-        // Handle rate limit on resend as well
-        if (e.statusCode == 429 || 
-            e.message.toLowerCase().contains('rate limit') ||
-            e.message.toLowerCase().contains('too many')) {
-          _resendMessage = 'Email sending limit reached. Please wait a few minutes before trying again.';
+        if (e.statusCode == 429 || e.message.toLowerCase().contains('rate limit')) {
+          _resendMessage = 'Email sending limit reached. Please wait.';
         } else {
           _resendMessage = _friendlyAuthError(e.message);
         }
@@ -136,7 +113,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       if (!mounted) return;
       setState(() {
         _isResending = false;
-        _resendMessage = 'Could not resend email. Please try again.';
+        _resendMessage = 'Could not resend email.';
         _resendMessageColor = AppColors.error;
       });
     }
@@ -158,13 +135,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.error,
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+      SnackBar(content: Text(message), backgroundColor: AppColors.error),
     );
   }
 
@@ -254,12 +225,15 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     fillColor: AppColors.white,
                     prefixIcon: const Icon(Icons.lock_outlined, color: AppColors.textMuted),
                     suffixIcon: IconButton(
-                      icon: Icon(_obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                          color: AppColors.textMuted),
+                      icon: Icon(_obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: AppColors.textMuted),
                       onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                     ),
                   ),
-                  validator: (v) => (v == null || v.isEmpty) ? 'Required' : (v.length < 6 ? 'Min 6 chars' : null),
+                  validator: (String? v) {
+                    if (v == null || v.isEmpty) return 'Required';
+                    if (v.length < 6) return 'Min 6 characters';
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 16),
 
@@ -274,14 +248,15 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     fillColor: AppColors.white,
                     prefixIcon: const Icon(Icons.lock_outlined, color: AppColors.textMuted),
                     suffixIcon: IconButton(
-                      icon: Icon(_obscureConfirmPassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                          color: AppColors.textMuted),
+                      icon: Icon(_obscureConfirmPassword ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: AppColors.textMuted),
                       onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
                     ),
                   ),
-                  validator: (v) => (v == null || v.isEmpty)
-                      ? 'Required'
-                      : (v != _passwordController.text ? 'Passwords do not match' : null),
+                  validator: (String? v) {
+                    if (v == null || v.isEmpty) return 'Required';
+                    if (v != _passwordController.text) return 'Passwords do not match';
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 32),
 
@@ -292,15 +267,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       : const Text('Create Account', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 ),
                 const SizedBox(height: 24),
-                
-                // CRITICAL FIX: Use Wrap instead of Row to prevent overflow
                 Wrap(
                   alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 4,
-                  runSpacing: 4,
                   children: [
-                    Text('Already have an account? ', style: TextStyle(color: AppColors.textSecondary)),
+                    const Text("Don't have an account? ", style: TextStyle(color: AppColors.textSecondary)),
                     GestureDetector(
                       onTap: () => context.go('/login'),
                       child: const Text('Log In', style: TextStyle(color: AppColors.turquoise, fontWeight: FontWeight.bold)),
@@ -335,14 +306,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
               const SizedBox(height: 32),
               const Center(child: Icon(Icons.mark_email_unread, size: 72, color: AppColors.turquoise)),
               const SizedBox(height: 24),
-              const Text('Check your email', textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.navy)),
+              const Text('Check your email', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.navy)),
               const SizedBox(height: 12),
-              Text('We sent a verification link to:', textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
+              Text('We sent a verification link to:', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
               const SizedBox(height: 8),
-              Text(_emailController.text.trim(), textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.navy)),
+              Text(_emailController.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.navy)),
               const SizedBox(height: 24),
               Container(
                 padding: const EdgeInsets.all(16),
@@ -365,9 +333,6 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     _tipRow('Open your email inbox'),
                     _tipRow('Click the verification link'),
                     _tipRow('Return to Darssi and log in'),
-                    const SizedBox(height: 8),
-                    Text('Tip: check your spam or promotions folder if you don\'t see it within a minute.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textMuted)),
                   ],
                 ),
               ),
@@ -375,8 +340,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
               if (_resendMessage != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(_resendMessage!, textAlign: TextAlign.center,
-                      style: TextStyle(color: _resendMessageColor, fontSize: 13, fontWeight: FontWeight.w500)),
+                  child: Text(_resendMessage!, textAlign: TextAlign.center, style: TextStyle(color: _resendMessageColor, fontSize: 13, fontWeight: FontWeight.w500)),
                 ),
               OutlinedButton.icon(
                 onPressed: _isResending ? null : _resendVerification,
@@ -417,8 +381,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     );
   }
 
-  Widget _buildInput(String label, String hint, TextEditingController controller, IconData icon,
-      String? Function(String?) validator, [TextInputType type = TextInputType.text]) {
+  Widget _buildInput(String label, String hint, TextEditingController controller, IconData icon, String? Function(String?) validator, [TextInputType type = TextInputType.text]) {
     return TextFormField(
       controller: controller,
       keyboardType: type,

@@ -13,9 +13,7 @@ import 'package:darssi/features/auth/screens/verify_email_screen.dart';
 import 'package:darssi/features/dashboard/screens/dashboard_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
-  // Watch the auth state to trigger rebuilds when it changes
   final authState = ref.watch(authStateProvider);
-
   final authStream = Supabase.instance.client.auth.onAuthStateChange.map((event) => event.session);
 
   return GoRouter(
@@ -31,13 +29,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/verify-email', builder: (context, state) => const VerifyEmailScreen()),
       GoRoute(path: '/dashboard', builder: (context, state) => const DashboardScreen()),
     ],
-    // The 'state' parameter is correctly provided HERE by GoRouter
-    redirect: (context, state) {
+        redirect: (context, state) {
       final currentState = authState;
 
-      // 1. Handle errors immediately to prevent infinite loading
+      // 1. Handle errors, but DO NOT redirect away from reset-password or verify-email
       if (currentState is AsyncError) {
-        debugPrint('[ROUTER] Redirecting due to AuthError: ${currentState.error}');
+        debugPrint('[ROUTER] AuthError detected: ${currentState.error}');
+        if (state.matchedLocation == '/reset-password' || state.matchedLocation == '/verify-email') {
+          return null; // Let the screen handle the error state gracefully
+        }
         return state.matchedLocation == '/login' ? null : '/login?error=auth_failed';
       }
 
@@ -46,8 +46,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       final user = session?.user;
       final isEmailConfirmed = user?.emailConfirmedAt != null;
       final authEvent = currentState.value?.event;
-
-      debugPrint('[ROUTER] Path: ${state.matchedLocation}, Loading: $isLoading, Session: ${session != null}, Confirmed: $isEmailConfirmed');
 
       // 2. Handle password recovery event
       if (authEvent == AuthChangeEvent.passwordRecovery && state.matchedLocation != '/reset-password') {

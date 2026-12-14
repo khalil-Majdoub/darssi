@@ -21,12 +21,11 @@ Future<void> main() async {
   
   await Supabase.initialize(
     url: dotenv.env['SUPABASE_URL'] ?? 'https://dummy.supabase.co',
-    anonKey: dotenv.env['SUPABASE_ANON_KEY'] ?? 'dummy-anon-key',
+    publishableKey: dotenv.env['SUPABASE_ANON_KEY'] ?? 'dummy-anon-key',
   );
 
   _log('SUPABASE_INIT_COMPLETE', 'Supabase initialized successfully');
 
-  // CRITICAL: Correct PKCE callback detection
   final currentUri = Uri.base;
   final hasCode = currentUri.queryParameters.containsKey('code');
   final hasError = currentUri.queryParameters.containsKey('error');
@@ -35,8 +34,6 @@ Future<void> main() async {
 
   if (hasCode) {
     _log('CALLBACK_DETECTED', 'PKCE authorization code detected. Supabase SDK will attempt to exchange it automatically.');
-    // Note: supabase_flutter automatically attempts to exchange the code on web startup.
-    // We do NOT manually call getSessionFromUrl here to avoid double-exchange errors.
   } else if (hasError) {
     _log('CALLBACK_ERROR', 'Auth error detected in URL: ${currentUri.queryParameters['error']}');
   } else {

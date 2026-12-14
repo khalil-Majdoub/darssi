@@ -16,25 +16,27 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final _emailController = TextEditingController();
   bool _isLoading = false;
   bool _isSuccess = false;
+  String? _errorMessage;
 
-   Future<void> _resetPassword() async {
-    if (_emailController.text.isEmpty || !_emailController.text.contains('@')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a valid email'), backgroundColor: AppColors.error),
-      );
+  Future<void> _resetPassword() async {
+    if (_isLoading) return;
+    
+    final email = _emailController.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      setState(() => _errorMessage = 'Please enter a valid email address.');
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
     try {
-      // FIX: Correctly retrieve the client from the provider
       final client = ref.read(supabaseClientProvider);
       final redirectTo = '${Uri.base.origin}/#/reset-password';
       
-      await client.auth.resetPasswordForEmail(
-        _emailController.text.trim(),
-        redirectTo: redirectTo,
-      );
+      await client.auth.resetPasswordForEmail(email, redirectTo: redirectTo);
 
       if (mounted) {
         setState(() {
@@ -43,20 +45,28 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         });
       }
     } on AuthException catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: AppColors.error),
-        );
-      }
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        if (e.statusCode == 429 || e.message.toLowerCase().contains('rate limit')) {
+          _errorMessage = 'Too many password reset requests. Please wait before trying again.';
+        } else {
+          _errorMessage = e.message;
+        }
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('An error occurred. Please try again.'), backgroundColor: AppColors.error),
-        );
-      }
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'An unexpected error occurred.';
+      });
     }
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
   }
 
   @override
@@ -73,7 +83,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         title: const Text('Reset Password', style: TextStyle(color: AppColors.navy)),
       ),
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: _isSuccess ? _buildSuccessView() : _buildFormView(),
         ),
@@ -86,11 +96,29 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 32),
-        Text('Forgot your password?', style: Theme.of(context).textTheme.headlineSmall),
+        const Text('Forgot your password?', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.navy)),
         const SizedBox(height: 8),
-        Text('Enter your email and we will send you a reset link.',
-            style: Theme.of(context).textTheme.bodyMedium),
+        Text('Enter your email and we will send you a reset link.', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
         const SizedBox(height: 32),
+        
+        if (_errorMessage != null)
+          Container(
+            padding: const EdgeInsets.all(12),
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: AppColors.error.withValues(alpha: 0.1), 
+              borderRadius: BorderRadius.circular(8), 
+              border: Border.all(color: AppColors.error)
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline, color: AppColors.error, size: 20),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_errorMessage!, style: const TextStyle(color: AppColors.error, fontSize: 14))),
+              ],
+            ),
+          ),
+
         TextFormField(
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
@@ -102,8 +130,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
             fillColor: AppColors.white,
             prefixIcon: Icon(Icons.email_outlined, color: AppColors.textMuted),
           ),
+          validator: (String? v) {
+            if (v == null || v.isEmpty) return 'Required';
+            if (!v.contains('@')) return 'Invalid email';
+            return null;
+          },
         ),
         const SizedBox(height: 32),
+        
         ElevatedButton(
           onPressed: _isLoading ? null : _resetPassword,
           child: _isLoading
@@ -126,23 +160,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       children: [
         const Icon(Icons.mark_email_read, size: 72, color: AppColors.success),
         const SizedBox(height: 24),
-        const Text(
-          'Check your email',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.navy),
-        ),
+        const Text('Check your email', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.navy)),
         const SizedBox(height: 12),
-        Text(
-          'We sent a password reset link to:',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
-        ),
+        Text('We sent a password reset link to:', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
         const SizedBox(height: 8),
-        Text(
-          _emailController.text.trim(),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.navy),
-        ),
+        Text(_emailController.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.navy)),
         const SizedBox(height: 32),
         ElevatedButton(
           onPressed: () => context.go('/login'),
